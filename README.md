@@ -7,7 +7,7 @@ and the models the API sends back.
 Foundation, Security and CryptoKit only, so it builds for iOS and macOS and `swift test` runs on a Mac.
 
 ```swift
-.package(url: "https://github.com/ferret-project/ferret-kit", from: "0.1.0")
+.package(url: "https://github.com/ferret-project/ferret-kit", from: "0.2.0")
 ```
 
 ## What's in it
@@ -21,7 +21,11 @@ Foundation, Security and CryptoKit only, so it builds for iOS and macOS and `swi
   anything else and reads it before refreshing (an app, its share extension and widgets never use the same refresh
   token twice). Redirects are followed only on the same host (http → https), so neither the sign-in nor a Cloudflare
   Access token is carried anywhere else. Uploads stream from a file; Ask may take minutes.
-  `Inventory.swift` names the calls (`items`, `attention`, `ask`, `places`…).
+  `Inventory.swift` names the calls (`items`, `attention`, `ask`, `places`, the inbox…).
+- The inbox (Ferret 2026.11.31 and newer): `startInbox` and `addFile(toInbox:)` send photos, receipts and other
+  files to be read before anything is added; they're dealt with in Ferret's Inbox (`inboxRoute`).
+- `Me.Household.mayRemove`: whether the sign-in may remove things (a key or app can be allowed to add and change
+  only).
 - `SessionStore`, `AccessTokenStore`: the sign-in and Cloudflare Access service tokens, in the Keychain: the data
   protection keychain when the app may use it (on a Mac, a build signed with a team), else the older file-based one.
   Saving throws when the Keychain refuses.

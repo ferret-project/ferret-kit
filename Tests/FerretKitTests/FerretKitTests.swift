@@ -264,3 +264,20 @@ import Testing
         #expect(item("service", href: "#/settings/notifications").route == "#/settings/notifications")
     }
 }
+
+@Suite struct InboxAndAccessTests {
+    @Test func photosOnlyArePhotosAnythingElseIsShared() {
+        #expect(InboxStart.kind(forFileKinds: ["photo", "photo"]) == .photos)
+        #expect(InboxStart.kind(forFileKinds: ["photo", "document"]) == .shared)
+        #expect(InboxStart.kind(forFileKinds: ["document"]) == .shared)
+    }
+
+    @Test func whetherASignInMayRemoveThings() throws {
+        func household(_ json: String) throws -> Me.Household { try JSONDecoder().decode(Me.Household.self, from: Data(json.utf8)) }
+        #expect(try household(#"{"id":"h","name":"Home","role":"owner","readOnly":false,"canRemove":true}"#).mayRemove)
+        #expect(try !household(#"{"id":"h","name":"Home","role":"owner","readOnly":false,"canRemove":false}"#).mayRemove)
+        #expect(try !household(#"{"id":"h","name":"Home","role":"viewer","readOnly":true}"#).mayRemove)
+        // An older server says nothing: as before, a sign-in that may change things may remove them.
+        #expect(try household(#"{"id":"h","name":"Home","role":"member","readOnly":false}"#).mayRemove)
+    }
+}

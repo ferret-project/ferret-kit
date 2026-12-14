@@ -92,6 +92,36 @@ public extension FerretClient {
         let _: Empty = try await post("loans/\(loanId)/returned")
     }
 
+    // MARK: The inbox
+
+    /// What's waiting in the inbox (photos, receipts and shared files read before anything is added), newest first.
+    /// Ferret 2026.11.31 and newer: older servers answer 404 (`FerretError.isNotFound`).
+    func inbox() async throws -> [InboxEntry] {
+        let list: DataList<InboxEntry> = try await get("inbox")
+        return list.data
+    }
+
+    /// How many inbox entries are waiting.
+    func inboxCount() async throws -> Int {
+        let reply: InboxCount = try await get("inbox/count")
+        return reply.count
+    }
+
+    func inboxEntry(_ id: String) async throws -> InboxEntry { try await get("inbox/\(id)") }
+
+    /// Starts an inbox entry: one thing's photos (`.photos`), one receipt (`.receipt`) or files from another app
+    /// (`.shared`). Send its files with `addFile(toInbox:…)`; it's read in the background and dealt with in Ferret's
+    /// Inbox (`inboxRoute`). Needs a server that reads photos (`Me.Features.photoAi`), else there's nothing to read.
+    func startInbox(_ start: InboxStart) async throws -> InboxEntry { try await send("POST", "inbox", body: start) }
+
+    /// Adds a file on disk to an inbox entry, streamed; `kind` "photo" or "document".
+    func addFile(toInbox entryId: String, fileAt url: URL, filename: String, contentType: String, kind: String = "photo") async throws -> Attachment {
+        try await upload("inbox/\(entryId)/files", fileAt: url, filename: filename, contentType: contentType, fields: ["kind": kind])
+    }
+
+    /// Discards an inbox entry and its files (an entry none of whose files went up, say).
+    func discardInbox(_ entryId: String) async throws { try await delete("inbox/\(entryId)") }
+
     // MARK: Shopping
 
     func shopping() async throws -> ShoppingList { try await get("shopping") }

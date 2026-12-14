@@ -36,6 +36,12 @@ public struct Me: Decodable, Sendable {
         public let name: String
         public let role: String?
         public let readOnly: Bool?
+        /// False for a sign-in that may add and change things but not remove them (Ferret after 2026.12.4; older
+        /// servers leave it out). Use `mayRemove`.
+        public let canRemove: Bool?
+
+        /// Whether this sign-in may remove things (delete, mark gone): hide those controls when not.
+        public var mayRemove: Bool { readOnly != true && canRemove != false }
     }
 
     public let user: User
@@ -395,6 +401,77 @@ public struct StockChange: Decodable, Sendable {
     public let quantity: Int
     /// The movement to undo it with.
     public let movementId: String?
+}
+
+// MARK: - The inbox
+
+/// Ferret's Inbox in its web app, where entries are read, corrected and added.
+public let inboxRoute = "#/inbox"
+
+/// What an inbox entry holds: one thing's photos, one receipt (invoice, order), or files shared from another app.
+public enum InboxKind: String, Codable, Sendable {
+    case photos, receipt, shared
+}
+
+/// `POST /inbox`: a new entry, and where a thing made from it goes. Only what's set is sent.
+public struct InboxStart: Encodable, Sendable {
+    public var kind: InboxKind
+    /// A place, or a box (`containerItemId`) — not both.
+    public var locationId: String?
+    public var containerItemId: String?
+    public var tags: [String]?
+    /// Goes onto the thing it becomes.
+    public var note: String?
+    public var link: String?
+
+    public init(kind: InboxKind, locationId: String? = nil, containerItemId: String? = nil, tags: [String]? = nil, note: String? = nil, link: String? = nil) {
+        self.kind = kind
+        self.locationId = locationId
+        self.containerItemId = containerItemId
+        self.tags = tags
+        self.note = note
+        self.link = link
+    }
+
+    /// Photos only: `.photos`; anything with a document in it: `.shared` (Ferret tells a receipt by what it reads).
+    public static func kind(forFileKinds kinds: [String]) -> InboxKind {
+        kinds.allSatisfy { $0 == "photo" } ? .photos : .shared
+    }
+}
+
+/// An inbox entry (`/inbox`, `/inbox/:id`): its files, and once they're read, what the AI made of them.
+public struct InboxEntry: Decodable, Identifiable, Sendable {
+    /// What the AI read: a new thing's fields, to correct in Ferret before adding.
+    public struct Proposal: Decodable, Sendable {
+        public let name: String?
+        public let brand: String?
+        public let model: String?
+    }
+
+    /// A thing already in Ferret it may be (the same barcode, model or name).
+    public struct Match: Decodable, Identifiable, Sendable {
+        public let id: String
+        public let name: String
+        public let place: String?
+    }
+
+    public let id: String
+    /// "photos", "receipt" or "shared" (a string, so a newer server's kind doesn't break decoding).
+    public let kind: String
+    /// "empty" (no file yet), "reading", or "ready" (all read, or couldn't be).
+    public let status: String
+    public let files: [Attachment]
+    public let proposal: Proposal?
+    public let matches: [Match]?
+    public let note: String?
+    public let link: String?
+    public let createdAt: String?
+
+    public var isReady: Bool { status == "ready" }
+}
+
+struct InboxCount: Decodable, Sendable {
+    let count: Int
 }
 
 /// A route in Ferret's web app (`#/…`) as an address on the server, to open in the browser.

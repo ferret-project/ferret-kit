@@ -142,6 +142,44 @@ final class Kept: SessionKeeper, @unchecked Sendable {
         #expect(timeout >= 300)
     }
 
+    static let entry = #"{"id":"e1","kind":"photos","status":"reading","into":{"locationId":"p1","containerItemId":null,"categoryId":null,"tags":[],"placeName":"Garage"},"note":null,"link":null,"files":[],"proposal":{"name":null,"brand":null,"model":null,"serialNumber":null,"barcode":null,"purchaseDate":null,"purchasePriceCents":null,"categoryId":null,"description":null},"receipt":null,"matches":[],"by":"Sam","createdAt":"2026-12-13T10:00:00.000Z"}"#
+
+    @Test func filesGoToTheInboxToBeReadFirst() async throws {
+        Stub.reset { r, _ in
+            switch (r.httpMethod, r.url!.path) {
+            case ("POST", "/api/v1/inbox"): .reply(201, Self.entry)
+            case ("POST", "/api/v1/inbox/e1/files"): .reply(201, #"{"id":"a1","itemId":null,"kind":"photo","filename":"drill.jpg","analysisStatus":"pending"}"#)
+            case ("GET", "/api/v1/inbox/count"): .reply(200, #"{"count":3}"#)
+            default: .reply(404, #"{"error":{"message":"Not found"}}"#)
+            }
+        }
+        let c = client(tokens("t"), kept: Kept())
+        let entry = try await c.startInbox(InboxStart(kind: .photos, locationId: "p1"))
+        #expect(entry.id == "e1" && !entry.isReady)
+        let file = FileManager.default.temporaryDirectory.appending(path: "drill-\(UUID().uuidString).jpg")
+        try Data([0xFF, 0xD8, 0xFF]).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let sent = try await c.addFile(toInbox: entry.id, fileAt: file, filename: "drill.jpg", contentType: "image/jpeg")
+        #expect(sent.itemId == nil)
+        #expect(try await c.inboxCount() == 3)
+
+        let start = try #require(Stub.lock.withLock { Stub.seen.first { $0.path == "/api/v1/inbox" } })
+        let json = try #require(try JSONSerialization.jsonObject(with: start.body) as? [String: Any])
+        #expect(json["kind"] as? String == "photos")
+        #expect(json["locationId"] as? String == "p1")
+        #expect(json["containerItemId"] == nil) // only what's set
+        let upload = try #require(Stub.lock.withLock { Stub.seen.first { $0.path == "/api/v1/inbox/e1/files" } })
+        #expect(String(decoding: upload.body, as: UTF8.self).contains("name=\"kind\"\r\n\r\nphoto"))
+
+        // An older Ferret has no inbox: a 404 the app can tell apart.
+        do {
+            _ = try await c.inbox()
+            Issue.record("no 404")
+        } catch let error as FerretError {
+            #expect(error.isNotFound)
+        }
+    }
+
     @Test func aRedirectElsewhereIsNotFollowedOrSentTheToken() async {
         Stub.reset { _, _ in .reply(302, "", headers: ["Location": "https://elsewhere.example/api/v1/me"]) }
         do {
